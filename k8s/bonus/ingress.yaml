@@ -12,6 +12,6 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: TODO     # quel Service ?
+                name: site     # quel Service ? celui de k8s/site/service.yaml
                 port:
-                  number: TODO # quel port du Service ?
+                  number: 80   # quel port du Service ? son "port", pas le targetPort

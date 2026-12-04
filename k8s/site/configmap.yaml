@@ -9,10 +9,25 @@ data:
   index.html: |
     <!doctype html>
     <html lang="fr">
-      <head><meta charset="utf-8"><title>Mon site sur Kubernetes</title></head>
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Mon site sur Kubernetes</title>
+        <style>
+          body { font-family: system-ui, sans-serif; margin: 4rem auto; max-width: 40rem;
+                 line-height: 1.6; padding: 0 1rem; }
+          code { background: #f4f4f5; padding: .1rem .3rem; border-radius: 3px; }
+        </style>
+      </head>
       <body>
         <h1>Bienvenue sur mon site</h1>
-        <!-- TODO : personnalisez la page (votre nom, votre groupe...) -->
-        <p>Servi par Kubernetes.</p>
+        <p><strong>Nom / Prénom :</strong> VOTRE NOM</p>
+        <p><strong>Groupe :</strong> VOTRE GROUPE</p>
+        <p>
+          Cette page ne vient pas de l'image <code>nginx</code> : elle est stockée
+          dans la ConfigMap <code>site-html</code> et montée comme volume dans
+          <code>/usr/share/nginx/html</code>. Elle survit donc à la suppression du pod.
+        </p>
+        <p>Servi par Kubernetes · cluster k3d <code>lab</code> (1 server + 2 agents).</p>
       </body>
     </html>
