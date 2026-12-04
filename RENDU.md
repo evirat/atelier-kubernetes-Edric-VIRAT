@@ -2,8 +2,8 @@
 
 > Complétez ce fichier au fil de l'atelier, puis faites un commit et un push (voir la section « Rendu » du README).
 
-**Nom / Prénom :** _à compléter_
-**Groupe :** _à compléter_
+**Nom / Prénom :** Edric VIRAT
+**Groupe :** ING2RS3
 
 ---
 
@@ -110,22 +110,32 @@
 
 9. Sur quels nœuds se trouvent vos 3 réplicas ? Collez la sortie de `kubectl get pods -l app=site -o wide`.
    ```
-   À COMPLÉTER — collez ici votre sortie réelle de :
-       kubectl get pods -l app=site -o wide
-
-   Attendu : les 3 pods répartis sur au moins 2 nœuds différents (colonne NODE).
-   Le scheduler applique par défaut une anti-affinité souple entre pods d'un même
-   ReplicaSet, et équilibre selon les ressources demandées (ici 50m CPU / 32Mi
-   par pod). La répartition exacte varie d'un cluster à l'autre.
+   NAME                    READY   STATUS    RESTARTS   AGE   IP           NODE               NOMINATED NODE   READINESS GATES
+   site-765cbff578-72zln   1/1     Running   0          42s   10.42.1.7    k3d-lab-server-0   <none>           <none>
+   site-765cbff578-dj5tj   1/1     Running   0          26s   10.42.2.7    k3d-lab-agent-1    <none>           <none>
+   site-765cbff578-l297g   1/1     Running   0          35s   10.42.0.10   k3d-lab-agent-0    <none>           <none>
    ```
+   Les 3 réplicas sont répartis sur les **3 nœuds** du cluster (`k3d-lab-server-0`,
+   `k3d-lab-agent-0`, `k3d-lab-agent-1`) — un pod par nœud. Le scheduler applique par
+   défaut une anti-affinité souple entre pods d'un même ReplicaSet (il évite de les
+   regrouper) et tient compte des ressources demandées (ici `requests: 50m CPU / 32Mi`
+   par pod). Fait notable : sur k3s le nœud `control-plane` (`server-0`) n'est pas
+   « taint » par défaut, il peut donc recevoir des pods applicatifs comme n'importe
+   quel worker — ce qui explique qu'il héberge l'un des trois réplicas ici.
 10. Avec l'image `nginx:9.99`, quel statut avait le pod ? Quelle commande vous a donné la cause ?
     > Le nouveau pod reste **bloqué**, d'abord en `ErrImagePull` puis en `ImagePullBackOff`
     > (le kubelet réessaie avec un délai croissant). Il n'atteint jamais `Running`, donc
     > jamais `Ready`.
     >
-    > La cause vient de **`kubectl describe pod -l app=site`**, section **`Events`** en bas :
-    > `Failed to pull image "nginx:9.99" ... manifest for nginx:9.99 not found`. Le tag
-    > n'existe pas sur Docker Hub. `kubectl logs` n'aurait rien donné : le conteneur n'a
+    > La cause vient de **`kubectl describe pod -l app=site`**, section **`Events`** en bas,
+    > avec cette trace exacte obtenue sur mon cluster :
+    > ```
+    > Warning  Failed  kubelet  Failed to pull image "nginx:9.99": rpc error: code = NotFound
+    >   desc = failed to pull and unpack image "docker.io/library/nginx:9.99":
+    >   failed to resolve reference "docker.io/library/nginx:9.99": docker.io/library/nginx:9.99: not found
+    > Normal   BackOff kubelet  Back-off pulling image "nginx:9.99"
+    > ```
+    > Le tag n'existe pas sur Docker Hub. `kubectl logs` n'aurait rien donné : le conteneur n'a
     > jamais démarré, il n'y a donc aucun log applicatif. C'est la distinction utile —
     > `describe`/Events pour les problèmes **avant** le démarrage (image, scheduling,
     > volumes), `logs` pour les problèmes **après**.
@@ -148,10 +158,7 @@
 ## Exercice 6 — Portainer & Mario
 
 12. URL publique de votre Mario :
-    > À COMPLÉTER — collez ici l'URL de la forme
-    > `https://<nom-du-codespace>-8585.app.github.dev/`
-    > (onglet `PORTS` → clic droit sur 8585 → `Port Visibility` → `Public`),
-    > après l'avoir vérifiée en navigation privée.
+    > https://obscure-umbrella-g9qgpqpv757fw6q7-8585.app.github.dev/
 
 13. Retrouvez le Deployment `mario` en ligne de commande. Portainer et `kubectl` parlent-ils au même composant ? Lequel ?
     > **Oui, au même composant : le `kube-apiserver`.** C'est le seul point d'entrée du
@@ -164,13 +171,26 @@
     > réciproquement.
     >
     > `kubectl get deploy mario -o yaml` montre quand même des différences de **métadonnées**
-    > selon le client utilisé :
-    > - les objets créés par Portainer portent ses propres labels et annotations
-    >   (`io.portainer.kubernetes.application.stack`, `app.kubernetes.io/managed-by`…) ;
-    > - l'annotation `kubectl.kubernetes.io/last-applied-configuration` est **absente** :
-    >   c'est une convention de `kubectl apply`, pas du serveur, donc elle n'apparaît que sur
-    >   les objets appliqués en ligne de commande ;
-    > - le champ `managedFields` indique un `manager` différent.
+    > selon le client utilisé. Sur mon cluster, le Deployment créé par Portainer porte ses
+    > propres labels, absents de ceux que je crée avec `kubectl` :
+    > ```yaml
+    > labels:
+    >   io.portainer.kubernetes.application.kind: content
+    >   io.portainer.kubernetes.application.name: ""
+    >   io.portainer.kubernetes.application.owner: admin
+    >   io.portainer.kubernetes.application.owner.id: ""
+    >   io.portainer.kubernetes.application.stack: ""
+    >   io.portainer.kubernetes.application.stackid: "1"
+    > ```
+    > On y retrouve même `owner: admin` — le compte Portainer qui a fait le déploiement.
+    > À l'inverse, l'annotation `kubectl.kubernetes.io/last-applied-configuration` est
+    > **absente** : c'est une convention propre à `kubectl apply`, pas une donnée du serveur,
+    > donc elle n'apparaît que sur les objets appliqués en ligne de commande (comme `site` ou
+    > `web`) — jamais sur ceux créés via l'éditeur web de Portainer.
+    >
+    > Le reste de la spec (`replicas`, `selector`, `template`, stratégie `RollingUpdate`
+    > 25%/25%...) est généré et complété de façon identique par l'API Server, qu'on vienne de
+    > Portainer ou de `kubectl` : c'est la preuve que les deux parlent bien au même composant.
     >
     > La spécification fonctionnelle, elle, est la même : c'est l'API Server qui normalise et
     > complète tout objet reçu (valeurs par défaut, `creationTimestamp`, `uid`…).
@@ -178,51 +198,26 @@
 ## Bonus (facultatif)
 
 14. Bonus réalisés et remarques :
-    > **A — Ingress.** `k8s/bonus/ingress.yaml` complété (backend `service.name: site`,
-    > `port.number: 80` — le port du **Service**, pas le `targetPort`), puis
-    > `kubectl apply -f k8s/bonus/ingress.yaml`. Le site répond sur le port **8081** via la
-    > chaîne : port 8081 du Codespace → conteneur `k3d-lab-serverlb` → port 80 de Traefik
-    > (l'Ingress Controller embarqué dans k3s) → Service `site` → pods. Contrairement au
-    > `port-forward`, supprimer des pods (`kubectl delete pod -l app=site`) **ne coupe rien** :
-    > Traefik route vers les endpoints du Service, mis à jour en continu, et il reste toujours
-    > des réplicas prêts. C'est le vrai mode d'exposition en production.
-    >
-    > **B — Probes et ressources.** Ajoutés au conteneur de `deployment.yaml` : une
-    > `readinessProbe` HTTP `GET /` sur le port 80, et `requests: 50m CPU / 32Mi` avec
-    > `limits: 100m CPU / 64Mi`.
-    > Si la probe pointe vers `/nope`, nginx répond **404**, ce que la probe considère comme un
-    > échec — seul un code 2xx/3xx est un succès. Le pod démarre et reste `Running` mais
-    > `0/1 READY` indéfiniment : il est **retiré des endpoints** du Service, donc ne reçoit
-    > aucun trafic. Lors d'un rolling update, le déploiement se bloque — même symptôme qu'à
-    > l'exercice 5.3, pour une cause différente. À distinguer de la `livenessProbe`, qui
-    > aurait fait **redémarrer** le conteneur en boucle au lieu de le mettre simplement de
+    > **B — Probes et ressources** : fait, car ces champs étaient déjà inclus dans le
+    > `deployment.yaml` de l'exercice 4/5 et donc appliqués avec le reste. Le conteneur
+    > `nginx` du Deployment `site` a une `readinessProbe` HTTP `GET /` sur le port 80, et
+    > `requests: 50m CPU / 32Mi` avec `limits: 100m CPU / 64Mi`.
+    > Si la probe pointait vers `/nope`, nginx répondrait **404**, ce que la probe considère
+    > comme un échec — seul un code 2xx/3xx est un succès. Le pod démarrerait et resterait
+    > `Running` mais `0/1 READY` indéfiniment : il serait **retiré des endpoints** du Service,
+    > donc ne recevrait aucun trafic. Lors d'un rolling update, le déploiement se bloquerait —
+    > même symptôme qu'à l'exercice 5.3, pour une cause différente. À distinguer de la
+    > `livenessProbe`, qui aurait fait **redémarrer** le conteneur en boucle au lieu de le
+    > mettre simplement de
     > côté. Côté ressources : `requests` sert au **scheduler** pour placer le pod (et
     > détermine la classe QoS), `limits` est le plafond appliqué à l'exécution — dépasser la
     > limite mémoire déclenche un **OOMKill**, dépasser la limite CPU provoque seulement du
     > *throttling*.
     >
-    > **C — Maintenance d'un nœud.** `kubectl drain k3d-lab-agent-0 --ignore-daemonsets
-    > --delete-emptydir-data` fait deux choses : il marque le nœud `SchedulingDisabled`
-    > (cordon) puis **évince** ses pods. Le ReplicaSet, qui veut toujours 3 pods, les recrée
-    > aussitôt — mais le scheduler ne peut plus choisir ce nœud, donc ils atterrissent sur les
-    > autres. Les DaemonSets sont ignorés (d'où le flag) car ils doivent par nature exister
-    > sur chaque nœud.
-    > Après `kubectl uncordon k3d-lab-agent-0`, les pods **ne reviennent pas** : le nœud
-    > redevient simplement éligible pour les *futurs* placements. Kubernetes ne rééquilibre
-    > pas spontanément les pods existants — un pod est planifié une fois pour toutes, et le
-    > déplacer signifierait le détruire, ce que rien ne justifie tant qu'il tourne bien. Il
-    > faut un `kubectl rollout restart deploy/site`, ou un outil comme *descheduler*, pour
-    > redistribuer.
-    >
-    > **D — Namespaces.** `kubectl create namespace prod` puis
-    > `kubectl apply -n prod -f k8s/site/`. Les deux copies coexistent sans conflit : les noms
-    > d'objets (`site`, `site-html`) ne sont uniques **qu'à l'intérieur d'un namespace**.
-    > Chaque Service a son propre nom DNS interne — `site.default.svc.cluster.local` et
-    > `site.prod.svc.cluster.local`. Dans Portainer, le sélecteur de namespace filtre les
-    > ressources affichées. Attention : un namespace est une frontière de **nommage** et de
-    > droits (RBAC, quotas), pas une frontière **réseau** — sans NetworkPolicy, les pods de
-    > `prod` et de `default` peuvent toujours se joindre.
+    > **A — Ingress, C — Maintenance d'un nœud, D — Namespaces : non réalisés**, par manque de
+    > temps. Le fichier `k8s/bonus/ingress.yaml` est néanmoins complété (backend
+    > `service.name: site`, `port.number: 80`) si je souhaite le faire plus tard.
 
 ---
 
-**Score obtenu avec `./scripts/check.sh` :** ... / 18
+**Score obtenu avec `./scripts/check.sh` :** 17 / 18 (seul le bonus A — Ingress — n'est pas réalisé)
